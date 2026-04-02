@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="ARES-Net tactical dashboard for local thermal and acoustic alert review in disconnected field operations."
+    />
+    <title>ARES-Net Tactical Dashboard</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="state-normal">
+    <a class="skip-link" href="#mainContent">Skip to Dashboard</a>
+
+    <div id="statusAnnouncer" class="sr-only" aria-live="polite"></div>
+    <div id="actionFeedback" class="feedback-toast" role="status" aria-live="polite" hidden></div>
+
+    <div
+      id="connLostOverlay"
+      class="conn-lost-overlay"
+      role="alert"
+      aria-live="assertive"
+      aria-hidden="true"
+      hidden
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <line x1="1" y1="1" x2="23" y2="23"></line>
+        <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+        <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+        <path d="M10.71 5.05A16 16 0 0 1 22.56 9"></path>
+        <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+        <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+      </svg>
+      <span class="conn-lost-text">Signal Lost</span>
+      <span class="conn-lost-sub">Reconnecting to the node…</span>
+    </div>
+
+    <main id="mainContent" class="dashboard" aria-busy="false">
+      <header class="top-bar">
+        <div class="brand">
+          <svg
+            class="brand-logo"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <div>
+            <p class="brand-kicker">Autonomous Rescue & Emergency System</p>
+            <h1 class="brand-name">ARES-Net Tactical Dashboard</h1>
+          </div>
+        </div>
+
+        <div class="top-bar-controls">
+          <div class="connection-indicator" id="connStatus" aria-live="polite">
+            <span class="conn-dot" id="connDot" aria-hidden="true"></span>
+            <span id="connLabel">Online</span>
+          </div>
+          <button
+            class="theme-toggle"
+            id="themeToggle"
+            type="button"
+            aria-label="Toggle light and dark theme"
+            title="Toggle Theme"
+          >
+            <svg
+              id="themeIconMoon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+            <svg
+              id="themeIconSun"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              hidden
+            >
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="threat-readout" aria-labelledby="threatHeading">
+        <div class="threat-label" id="threatHeading">Threat Assessment</div>
+        <p class="threat-value" id="threatState" aria-live="polite">Normal</p>
+        <p class="threat-summary" id="threatSummary">
+          Monitoring local thermal and acoustic evidence from the current field node.
+        </p>
+
+        <dl class="threat-context">
+          <div class="ctx-item">
+            <dt class="ctx-label">Confidence</dt>
+            <dd class="ctx-val" id="confidence">0</dd>
+          </div>
+          <div class="ctx-item">
+            <dt class="ctx-label">Node</dt>
+            <dd class="ctx-val" id="nodeId">—</dd>
+          </div>
+          <div class="ctx-item">
+            <dt class="ctx-label">Uptime</dt>
+            <dd class="ctx-val" id="uptime">0s</dd>
+          </div>
+          <div class="ctx-item">
+            <dt class="ctx-label">Clients</dt>
+            <dd class="ctx-val" id="clients">0</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section id="dispatchPanel" class="dispatch-panel" aria-labelledby="dispatchHeading" hidden>
+        <div class="dispatch-header">
+          <div>
+            <p class="panel-kicker">Response Workflow</p>
+            <h2 id="dispatchHeading">Incident Dispatch Console</h2>
+          </div>
+          <span class="dispatch-mode" id="dispatchMode">Simulated Workflow</span>
+        </div>
+
+        <div class="dispatch-grid">
+          <article class="dispatch-cell">
+            <span class="dispatch-cell-label">Incident</span>
+            <strong class="dispatch-cell-value" id="dispatchIncident">No active incident</strong>
+          </article>
+          <article class="dispatch-cell">
+            <span class="dispatch-cell-label">Target Zone</span>
+            <strong class="dispatch-cell-value" id="dispatchZone">Unassigned</strong>
+          </article>
+          <article class="dispatch-cell">
+            <span class="dispatch-cell-label">Last Anomaly</span>
+            <strong class="dispatch-cell-value" id="dispatchLastAnomaly">—</strong>
+          </article>
+        </div>
+
+        <div class="workflow-grid">
+          <article class="workflow-card">
+            <div class="workflow-card-header">
+              <h3>Rescue Team</h3>
+              <span class="workflow-state" id="teamStatusLabel">Pending</span>
+            </div>
+            <ol class="workflow-steps" id="teamWorkflow" aria-label="Rescue team workflow">
+              <li class="workflow-step" id="teamPending">Pending</li>
+              <li class="workflow-step" id="teamRequested">Requested</li>
+              <li class="workflow-step" id="teamEnroute">En Route</li>
+              <li class="workflow-step" id="teamOnsite">On Site</li>
+            </ol>
+            <button
+              id="dispatchTeamBtn"
+              class="btn btn-dispatch"
+              type="button"
+              aria-describedby="dispatchHelp"
+            >
+              Request Rescue Team
+            </button>
+          </article>
+
+          <article class="workflow-card">
+            <div class="workflow-card-header">
+              <h3>Relief Drone</h3>
+              <span class="workflow-state" id="droneStatusLabel">Pending</span>
+            </div>
+            <ol class="workflow-steps" id="droneWorkflow" aria-label="Relief drone workflow">
+              <li class="workflow-step" id="dronePending">Pending</li>
+              <li class="workflow-step" id="droneRequested">Requested</li>
+              <li class="workflow-step" id="droneAirborne">Airborne</li>
+              <li class="workflow-step" id="droneDelivering">Delivering</li>
+              <li class="workflow-step" id="droneComplete">Complete</li>
+            </ol>
+            <button
+              id="dispatchDroneBtn"
+              class="btn btn-dispatch-drone"
+              type="button"
+              aria-describedby="dispatchHelp"
+            >
+              Request Relief Drone
+            </button>
+          </article>
+        </div>
+
+        <p class="dispatch-help" id="dispatchHelp">
+          Response stages are simulated for field demos and advance from the firmware after a request.
+        </p>
+      </section>
+
+      <div class="section-label">Sensor Readings</div>
+      <section class="layout-top">
+        <article class="panel">
+          <div class="sensor-pair">
+            <section class="sensor-group" aria-labelledby="thermalHeading">
+              <h2 id="thermalHeading">Thermal</h2>
+              <div class="reading"><span class="reading-label">Ambient</span><span class="reading-value" id="ambient">0.0 °C</span></div>
+              <div class="reading"><span class="reading-label">Object</span><span class="reading-value" id="object">0.0 °C</span></div>
+              <div class="reading"><span class="reading-label">Delta</span><span class="reading-value" id="delta">0.0 °C</span></div>
+            </section>
+
+            <section class="sensor-group" aria-labelledby="audioHeading">
+              <h2 id="audioHeading">Audio</h2>
+              <div class="reading"><span class="reading-label">Raw Level</span><span class="reading-value" id="audioRaw">0</span></div>
+              <div class="reading"><span class="reading-label">Baseline</span><span class="reading-value" id="audioBaseline">0.0</span></div>
+              <div class="reading"><span class="reading-label">Threshold</span><span class="reading-value" id="audioThreshold">0</span></div>
+              <div class="reading"><span class="reading-label">5s Peaks</span><span class="reading-value" id="audioPeaks">0</span></div>
+            </section>
+          </div>
+        </article>
+
+        <aside class="panel node-sidebar" aria-labelledby="nodeHeading">
+          <h2 id="nodeHeading">Node Status</h2>
+          <div class="reading"><span class="reading-label">SSID</span><span class="reading-value" id="ssid">—</span></div>
+          <div class="reading"><span class="reading-label">IP</span><span class="reading-value" id="ip">—</span></div>
+          <div class="reading"><span class="reading-label">Acknowledged</span><span class="reading-value" id="acked">No</span></div>
+        </aside>
+      </section>
+
+      <div class="section-label">Evidence Breakdown</div>
+      <section class="evidence-strip" aria-label="Evidence scoring breakdown">
+        <article class="ev-cell">
+          <div class="ev-name">Thermal Weak</div>
+          <div class="ev-bar-track"><div class="ev-bar-fill" id="evThermalWeak"></div></div>
+          <div class="ev-score" id="evThermalWeakScore">0</div>
+        </article>
+        <article class="ev-cell">
+          <div class="ev-name">Thermal Strong</div>
+          <div class="ev-bar-track"><div class="ev-bar-fill" id="evThermalStrong"></div></div>
+          <div class="ev-score" id="evThermalStrongScore">0</div>
+        </article>
+        <article class="ev-cell">
+          <div class="ev-name">Audio Cluster</div>
+          <div class="ev-bar-track"><div class="ev-bar-fill" id="evAudioCluster"></div></div>
+          <div class="ev-score" id="evAudioClusterScore">0</div>
+        </article>
+        <article class="ev-cell">
+          <div class="ev-name">Sustained</div>
+          <div class="ev-bar-track"><div class="ev-bar-fill" id="evSustained"></div></div>
+          <div class="ev-score" id="evSustainedScore">0</div>
+        </article>
+        <article class="ev-cell">
+          <div class="ev-name">Combined</div>
+          <div class="ev-bar-track"><div class="ev-bar-fill" id="evCombined"></div></div>
+          <div class="ev-score" id="evCombinedScore">0</div>
+        </article>
+      </section>
+
+      <div class="section-label">System Faults</div>
+      <section class="fault-strip" aria-labelledby="faultHeading">
+        <h2 id="faultHeading" class="sr-only">System Faults</h2>
+        <ul id="faultList" class="fault-list">
+          <li class="no-fault">No active faults</li>
+        </ul>
+      </section>
+
+      <div class="section-label">Field Operations</div>
+      <section class="actions-config">
+        <article class="act-panel">
+          <h2>Actions</h2>
+          <div class="actions-stack">
+            <button id="ackButton" class="btn-alert" type="button">Acknowledge Alert</button>
+            <form id="checkForm">
+              <label for="note">Field Note</label>
+              <textarea
+                id="note"
+                name="note"
+                maxlength="120"
+                autocomplete="off"
+                placeholder="North corridor inspected…"
+              ></textarea>
+              <p class="form-hint">Use short notes that help the next responder move quickly.</p>
+              <button type="submit" class="btn-primary">Submit Note</button>
+            </form>
+          </div>
+        </article>
+
+        <article class="act-panel">
+          <h2>Thresholds</h2>
+          <form id="configForm" class="config-grid">
+            <label for="tempWatchDeltaC">
+              Watch Δ °C
+              <input
+                id="tempWatchDeltaC"
+                name="tempWatchDeltaC"
+                type="number"
+                step="0.1"
+                inputmode="decimal"
+                autocomplete="off"
+              />
+            </label>
+            <label for="tempAlertDeltaC">
+              Alert Δ °C
+              <input
+                id="tempAlertDeltaC"
+                name="tempAlertDeltaC"
+                type="number"
+                step="0.1"
+                inputmode="decimal"
+                autocomplete="off"
+              />
+            </label>
+            <label for="audioMinThreshold">
+              Audio Minimum
+              <input
+                id="audioMinThreshold"
+                name="audioMinThreshold"
+                type="number"
+                step="1"
+                inputmode="numeric"
+                autocomplete="off"
+              />
+            </label>
+            <p class="form-hint config-hint">
+              Runtime changes are RAM-only and reset after a reboot.
+            </p>
+            <div class="config-submit">
+              <button type="submit" class="btn-secondary">Apply Config</button>
+            </div>
+          </form>
+        </article>
+      </section>
+
+      <div class="section-label">Event Log</div>
+      <section class="event-section" aria-labelledby="eventHeading">
+        <h2 id="eventHeading">Recent Activity</h2>
+        <ul id="eventLog" class="timeline">
+          <li class="timeline-item">
+            <span class="event-badge badge-info">SYS</span>
+            <span class="event-message">Waiting for node telemetry…</span>
+            <span class="event-time">—</span>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
