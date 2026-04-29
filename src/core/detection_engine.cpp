@@ -34,13 +34,13 @@ DetectionResult DetectionEngine::evaluate(const SensorSnapshot& snapshot) {
   DetectionResult result {};
 
   if (snapshot.thermalValid) {
-    if (snapshot.tempDeltaC >= config_.tempWatchDeltaC) {
+    if (snapshot.objectC >= config_.tempWatchC) {
       weakThermalStreak_ = std::min<uint8_t>(weakThermalStreak_ + 1, 255);
     } else {
       weakThermalStreak_ = 0;
     }
 
-    if (snapshot.tempDeltaC >= config_.tempAlertDeltaC) {
+    if (snapshot.objectC >= config_.tempAlertC) {
       strongThermalStreak_ = std::min<uint8_t>(strongThermalStreak_ + 1, 255);
     } else {
       strongThermalStreak_ = 0;

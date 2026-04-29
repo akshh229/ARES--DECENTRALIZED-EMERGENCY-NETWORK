@@ -1,6 +1,6 @@
 # ARES-Net
 
-ARES-Net is an offline-first emergency response platform built around ESP32 field nodes. The current repository contains a working single-node prototype that detects thermal and acoustic anomalies, exposes a local Wi-Fi dashboard, logs responder actions, and simulates rescue-team and relief-drone escalation for field demos.
+ARES-Net is an offline-first emergency response platform built around ESP32 field nodes. The current repository contains a working single-node prototype that detects thermal and sound-trigger anomalies, exposes a local Wi-Fi dashboard, logs responder actions, and simulates rescue-team and relief-drone escalation for field demos.
 
 This repository is also the foundation for the next phase: a multi-sector mission command system where many ARES nodes report into a laptop or tablet-based command hub for coordinated rescue operations.
 
@@ -33,7 +33,7 @@ This repository is also the foundation for the next phase: a multi-sector missio
 - ESP32 firmware built with PlatformIO and Arduino
 - SoftAP-hosted local dashboard served from LittleFS
 - Thermal sensing via MLX90614 over I2C
-- Acoustic anomaly sensing via a KY-038 style analog microphone
+- Digital sound-trigger sensing via an LM393 module on `GPIO32`
 - Rule-based anomaly scoring with `normal`, `watch`, and `alert` states
 - Local event log with alert acknowledgment, manual field notes, and dispatch workflow updates
 - Simulated dispatch workflow for rescue teams and relief drones
@@ -51,7 +51,7 @@ This repository is also the foundation for the next phase: a multi-sector missio
 
 ARES-Net is meant for degraded or disconnected disaster environments where responders need a lightweight local system that can:
 
-- detect potentially human-relevant thermal and acoustic anomalies
+- detect potentially human-relevant thermal and sound-trigger anomalies
 - keep responders informed through a simple browser dashboard
 - preserve incident history on-device
 - support coordinated response decisions even when normal infrastructure is unavailable
@@ -63,7 +63,7 @@ The code in this repository currently behaves as a single-node local emergency s
 
 - boots an ESP32 as a Wi-Fi access point named `ARES_NET`
 - serves a browser dashboard at `http://192.168.4.1/`
-- samples thermal and audio signals on a schedule
+- samples MLX90614 temperature and LM393 sound-trigger signals on a schedule
 - computes evidence strength and transitions between `normal`, `watch`, and `alert`
 - logs boots, state transitions, acknowledgments, manual checks, config updates, faults, and dispatch updates
 - lets a responder acknowledge alerts
@@ -188,17 +188,24 @@ ARES- DECENTRALIZED EMERGENCY NETWORK/
 | --- | --- | --- |
 | MLX90614 | SDA | `GPIO21` |
 | MLX90614 | SCL | `GPIO22` |
-| KY-038 analog out | AO | `GPIO34` |
-| Status LED | digital out | `GPIO2` |
-| Buzzer | digital out | `GPIO4` |
+| LM393 sound sensor | DO | `GPIO32` |
+| Yellow LED | digital out | `GPIO26` |
+| Red LED (reserved) | digital out | `GPIO25` |
+| Buzzer | digital out | `GPIO27` |
 
 Update these defaults in [`src/config.h`](/f:/ARES-%20DECENTRALIZED%20EMERGENCY%20NETWORK/src/config.h) if your board or wiring differs.
+
+Current local indicator behavior:
+
+- `normal`: steady yellow LED, buzzer off
+- `watch`: slow yellow blink, buzzer off
+- `alert`: fast yellow blink plus buzzer until the red LED is installed and enabled
 
 ### Field-node assumptions
 
 - Node is powered locally in a degraded or disconnected environment
 - A responder can connect directly over Wi-Fi using a phone or laptop
-- Thermal and microphone readings are treated as decision-support signals only
+- Thermal and sound-trigger readings are treated as decision-support signals only
 - This device is not a medical instrument and should not be treated as an autonomous victim detector
 
 ## Getting Started
@@ -209,7 +216,7 @@ Update these defaults in [`src/config.h`](/f:/ARES-%20DECENTRALIZED%20EMERGENCY%
 - Python environment capable of running PlatformIO
 - ESP32 dev board
 - MLX90614 thermal sensor
-- Analog audio sensor compatible with ESP32 ADC input
+- LM393 sound sensor module using the digital `DO` output
 
 ### Clone the repository
 
@@ -307,7 +314,7 @@ The current dashboard polls the node every second, or every three seconds when t
 - connected client count
 - dispatch workflow state
 - thermal values
-- audio baseline, threshold, and peak counts
+- sound trigger state, active level, and recent trigger counts
 - node SSID and IP
 - alert acknowledgment state
 - active faults
@@ -383,7 +390,7 @@ Owns the main runtime state:
 
 #### `src/core/detection_engine.*`
 
-Converts thermal and audio evidence into:
+Converts thermal and sound-trigger evidence into:
 
 - a confidence score
 - evidence flags
@@ -421,10 +428,9 @@ Wraps the MLX90614 and performs smoothing over a configurable thermal window.
 
 Handles:
 
-- audio baseline calibration
-- sigma tracking
-- peak detection
-- windowed peak counting
+- digital sound-trigger reads
+- trigger debouncing
+- windowed trigger counting
 
 #### `src/device/alert_manager.*`
 
@@ -463,20 +469,19 @@ Drives local LED and buzzer outputs based on state and acknowledgment status.
 
 ### Current evidence model
 
-- weak thermal evidence when `tempDelta >= 3.0 C` for `2` samples
-- strong thermal evidence when `tempDelta >= 5.0 C` for `3` samples
-- audio cluster when at least `3` peaks occur inside `5` seconds
-- audio peak threshold is `baseline + max(250, 3 * sigma)`
+- weak thermal evidence when `objectC >= 34.0 C` for `1` sample
+- strong thermal evidence when `objectC >= 35.0 C` for `1` sample
+- audio cluster evidence when at least `1` digital sound trigger occurs inside `5` seconds
 - sustained anomaly evidence after `10` seconds
-- combined evidence when strong thermal and audio cluster evidence overlap
+- combined evidence when alert-level temperature and sound-trigger evidence overlap
 
 ### Score weights
 
 | Evidence | Score |
 | --- | --- |
 | Weak thermal | `+30` |
-| Strong thermal | `+50` |
-| Audio cluster | `+25` |
+| Strong thermal | `+70` |
+| Audio cluster | `+70` |
 | Sustained anomaly | `+15` |
 | Combined thermal and audio | `+15` |
 
@@ -492,8 +497,9 @@ Drives local LED and buzzer outputs based on state and acknowledgment status.
 
 - state transitions require `2` confirmation cycles
 - de-escalation is blocked by a `10s` cooldown
-- audio-only evidence can build into `watch` if sustained long enough
-- combined strong thermal and audio evidence can reach `alert`
+- audio-only evidence can reach `alert` after confirmation
+- weak thermal evidence can enter `watch` before the `35 C` alert threshold
+- until the red LED is installed, the yellow LED is reused as the local alert light
 
 ## Configuration Model
 
@@ -511,17 +517,15 @@ Current runtime config is defined in [`src/config.h`](/f:/ARES-%20DECENTRALIZED%
 
 - `thermalSampleIntervalMs`
 - `audioSampleIntervalMs`
-- `audioCalibrationMs`
 - `audioWindowMs`
 - `audioPeakDebounceMs`
 - `thermalSmoothingWindow`
-- `audioMinThreshold`
-- `audioSigmaMultiplier`
+- `audioDigitalActiveLow`
 
 ### Current `DetectionConfig`
 
-- `tempWatchDeltaC`
-- `tempAlertDeltaC`
+- `tempWatchC`
+- `tempAlertC`
 - `thermalWeakSamples`
 - `thermalStrongSamples`
 - `audioClusterPeaks`
@@ -538,9 +542,11 @@ Current runtime config is defined in [`src/config.h`](/f:/ARES-%20DECENTRALIZED%
 
 - `sdaPin`
 - `sclPin`
-- `audioAnalogPin`
-- `statusLedPin`
+- `audioDigitalPin`
+- `yellowLedPin`
+- `redLedPin`
 - `buzzerPin`
+- `redLedInstalled`
 
 ### Planned network additions
 
@@ -562,7 +568,7 @@ These are planned but not yet part of the checked-in firmware at the time of thi
 Native tests in [`test/test_native/test_main.cpp`](/f:/ARES-%20DECENTRALIZED%20EMERGENCY%20NETWORK/test/test_native/test_main.cpp) currently cover:
 
 - thermal-only watch escalation behavior
-- audio-only sustained watch behavior
+- audio-only alert confirmation behavior
 - combined evidence alert behavior
 - noise rejection
 - alert cooldown and recovery behavior
@@ -583,8 +589,8 @@ pio run -e esp32dev -t buildfs
 - verify SoftAP appears as `ARES_NET`
 - verify dashboard loads from `http://192.168.4.1/`
 - verify MLX90614 readings are stable in your mounting position
-- verify microphone calibration and thresholds match your environment
-- verify LED and buzzer outputs map to your chosen GPIOs
+- verify the LM393 trigger polarity matches your module behavior
+- verify the yellow LED on `GPIO26` and buzzer on `GPIO27` respond to alert conditions
 - verify event timeline updates while triggering sensor activity and manual actions
 
 ## Roadmap Summary
@@ -654,7 +660,7 @@ Current limitations in the checked-in implementation:
 ## Field Notes
 
 - treat the device as decision support, not as autonomous rescue authority
-- always validate thermal and audio anomalies with human observation
+- always validate thermal and sound-trigger anomalies with human observation
 - tune thresholds using your actual enclosure, sensor placement, and ambient noise profile
 - bench-test alert timing and cooldown behavior before any real field exercise
 - use the current prototype as a resilient local node, then layer multi-sector coordination on top rather than replacing it

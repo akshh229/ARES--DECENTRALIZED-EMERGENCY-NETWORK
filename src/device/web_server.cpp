@@ -22,6 +22,12 @@ std::size_t clampLimit(const int requestedLimit) {
   return limit > kEventLogCapacity ? kEventLogCapacity : limit;
 }
 
+void applyNoCacheHeaders(WebServer& server) {
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+  server.sendHeader("Pragma", "no-cache");
+  server.sendHeader("Expires", "0");
+}
+
 }  // namespace
 
 AresWebServer::AresWebServer() : server_(80) {}
@@ -63,6 +69,7 @@ void AresWebServer::serveFile(const char* path, const char* contentType) {
     return;
   }
 
+  applyNoCacheHeaders(server_);
   server_.streamFile(file, contentType);
   file.close();
 }
@@ -70,6 +77,7 @@ void AresWebServer::serveFile(const char* path, const char* contentType) {
 void AresWebServer::handleStatus() {
   const std::string payload =
       buildStatusJson(callbacks_.statusProvider(), callbacks_.detectionProvider());
+  applyNoCacheHeaders(server_);
   server_.send(200, "application/json", payload.c_str());
 }
 
@@ -80,11 +88,13 @@ void AresWebServer::handleDashboard() {
       callbacks_.sensorProvider(),
       callbacks_.configProvider(),
       callbacks_.eventsProvider(kEventLogCapacity));
+  applyNoCacheHeaders(server_);
   server_.send(200, "application/json", payload.c_str());
 }
 
 void AresWebServer::handleSensors() {
   const std::string payload = buildSensorsJson(callbacks_.sensorProvider());
+  applyNoCacheHeaders(server_);
   server_.send(200, "application/json", payload.c_str());
 }
 
@@ -95,11 +105,13 @@ void AresWebServer::handleEvents() {
   }
 
   const std::string payload = buildEventsJson(callbacks_.eventsProvider(limit));
+  applyNoCacheHeaders(server_);
   server_.send(200, "application/json", payload.c_str());
 }
 
 void AresWebServer::handleConfigGet() {
   const std::string payload = buildConfigJson(callbacks_.configProvider());
+  applyNoCacheHeaders(server_);
   server_.send(200, "application/json", payload.c_str());
 }
 
@@ -107,23 +119,27 @@ void AresWebServer::handleConfigPost() {
   RuntimeConfig updated = callbacks_.configProvider();
   std::string error;
   if (!mergeConfigPatch(server_.arg("plain").c_str(), updated, error)) {
+    applyNoCacheHeaders(server_);
     server_.send(400, "application/json",
                  (std::string("{\"error\":\"") + error + "\"}").c_str());
     return;
   }
 
   if (!callbacks_.onConfigUpdated(updated, error)) {
+    applyNoCacheHeaders(server_);
     server_.send(500, "application/json",
                  (std::string("{\"error\":\"") + error + "\"}").c_str());
     return;
   }
 
   const std::string payload = buildConfigJson(updated);
+  applyNoCacheHeaders(server_);
   server_.send(200, "application/json", payload.c_str());
 }
 
 void AresWebServer::handleAck() {
   callbacks_.onAcknowledge();
+  applyNoCacheHeaders(server_);
   server_.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -133,6 +149,7 @@ void AresWebServer::handleCheck() {
     JsonDocument body;
     const DeserializationError error = deserializeJson(body, server_.arg("plain"));
     if (error) {
+      applyNoCacheHeaders(server_);
       server_.send(400, "application/json",
                    "{\"error\":\"Invalid JSON body for manual check.\"}");
       return;
@@ -144,6 +161,7 @@ void AresWebServer::handleCheck() {
   }
 
   callbacks_.onManualCheck(note);
+  applyNoCacheHeaders(server_);
   server_.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -151,10 +169,12 @@ void AresWebServer::handleDispatchTeam() {
   std::string error;
   if (!callbacks_.onDispatchTeam(error)) {
     const std::string payload = std::string("{\"error\":\"") + error + "\"}";
+    applyNoCacheHeaders(server_);
     server_.send(409, "application/json", payload.c_str());
     return;
   }
 
+  applyNoCacheHeaders(server_);
   server_.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -162,10 +182,12 @@ void AresWebServer::handleDispatchDrone() {
   std::string error;
   if (!callbacks_.onDispatchDrone(error)) {
     const std::string payload = std::string("{\"error\":\"") + error + "\"}";
+    applyNoCacheHeaders(server_);
     server_.send(409, "application/json", payload.c_str());
     return;
   }
 
+  applyNoCacheHeaders(server_);
   server_.send(200, "application/json", "{\"ok\":true}");
 }
 

@@ -27,15 +27,15 @@ void writeConfigObject(TDocument& doc, const RuntimeConfig& config) {
   JsonObject sensors = doc["sensors"].template to<JsonObject>();
   sensors["thermalSampleIntervalMs"] = config.sensors.thermalSampleIntervalMs;
   sensors["audioSampleIntervalMs"] = config.sensors.audioSampleIntervalMs;
-  sensors["audioCalibrationMs"] = config.sensors.audioCalibrationMs;
   sensors["audioWindowMs"] = config.sensors.audioWindowMs;
   sensors["audioPeakDebounceMs"] = config.sensors.audioPeakDebounceMs;
-  sensors["audioMinThreshold"] = config.sensors.audioMinThreshold;
-  sensors["audioSigmaMultiplier"] = config.sensors.audioSigmaMultiplier;
+  sensors["audioDigitalActiveLow"] = config.sensors.audioDigitalActiveLow;
+  sensors["useDummyThermalData"] = config.sensors.useDummyThermalData;
+  sensors["useDummyAudioData"] = config.sensors.useDummyAudioData;
 
   JsonObject detection = doc["detection"].template to<JsonObject>();
-  detection["tempWatchDeltaC"] = config.detection.tempWatchDeltaC;
-  detection["tempAlertDeltaC"] = config.detection.tempAlertDeltaC;
+  detection["tempWatchC"] = config.detection.tempWatchC;
+  detection["tempAlertC"] = config.detection.tempAlertC;
   detection["thermalWeakSamples"] = config.detection.thermalWeakSamples;
   detection["thermalStrongSamples"] = config.detection.thermalStrongSamples;
   detection["audioClusterPeaks"] = config.detection.audioClusterPeaks;
@@ -79,6 +79,7 @@ template <typename TObject>
 void writeSensorsObject(TObject sensorsObject, const SensorSnapshot& snapshot) {
   sensorsObject["thermalValid"] = snapshot.thermalValid;
   sensorsObject["audioCalibrated"] = snapshot.audioCalibrated;
+  sensorsObject["audioDetected"] = snapshot.audioDetected;
   sensorsObject["ambientC"] = snapshot.ambientC;
   sensorsObject["objectC"] = snapshot.objectC;
   sensorsObject["tempDeltaC"] = snapshot.tempDeltaC;
@@ -189,10 +190,6 @@ bool mergeConfigPatch(const std::string& jsonBody, RuntimeConfig& config, std::s
     config.sensors.audioSampleIntervalMs = patch["sensors"]["audioSampleIntervalMs"];
   }
 
-  if (patch["sensors"]["audioCalibrationMs"].is<uint32_t>()) {
-    config.sensors.audioCalibrationMs = patch["sensors"]["audioCalibrationMs"];
-  }
-
   if (patch["sensors"]["audioWindowMs"].is<uint32_t>()) {
     config.sensors.audioWindowMs = patch["sensors"]["audioWindowMs"];
   }
@@ -201,20 +198,24 @@ bool mergeConfigPatch(const std::string& jsonBody, RuntimeConfig& config, std::s
     config.sensors.audioPeakDebounceMs = patch["sensors"]["audioPeakDebounceMs"];
   }
 
-  if (patch["sensors"]["audioMinThreshold"].is<int>()) {
-    config.sensors.audioMinThreshold = patch["sensors"]["audioMinThreshold"];
+  if (patch["sensors"]["audioDigitalActiveLow"].is<bool>()) {
+    config.sensors.audioDigitalActiveLow = patch["sensors"]["audioDigitalActiveLow"];
   }
 
-  if (patch["sensors"]["audioSigmaMultiplier"].is<float>()) {
-    config.sensors.audioSigmaMultiplier = patch["sensors"]["audioSigmaMultiplier"];
+  if (patch["sensors"]["useDummyThermalData"].is<bool>()) {
+    config.sensors.useDummyThermalData = patch["sensors"]["useDummyThermalData"];
   }
 
-  if (patch["detection"]["tempWatchDeltaC"].is<float>()) {
-    config.detection.tempWatchDeltaC = patch["detection"]["tempWatchDeltaC"];
+  if (patch["sensors"]["useDummyAudioData"].is<bool>()) {
+    config.sensors.useDummyAudioData = patch["sensors"]["useDummyAudioData"];
   }
 
-  if (patch["detection"]["tempAlertDeltaC"].is<float>()) {
-    config.detection.tempAlertDeltaC = patch["detection"]["tempAlertDeltaC"];
+  if (patch["detection"]["tempWatchC"].is<float>()) {
+    config.detection.tempWatchC = patch["detection"]["tempWatchC"];
+  }
+
+  if (patch["detection"]["tempAlertC"].is<float>()) {
+    config.detection.tempAlertC = patch["detection"]["tempAlertC"];
   }
 
   if (patch["detection"]["thermalWeakSamples"].is<uint8_t>()) {
@@ -242,14 +243,19 @@ bool mergeConfigPatch(const std::string& jsonBody, RuntimeConfig& config, std::s
         patch["detection"]["deEscalationCooldownMs"];
   }
 
-  if (config.detection.tempAlertDeltaC < config.detection.tempWatchDeltaC) {
-    error = "tempAlertDeltaC must be greater than or equal to tempWatchDeltaC";
+  if (config.detection.tempAlertC < config.detection.tempWatchC) {
+    error = "tempAlertC must be greater than or equal to tempWatchC";
     return false;
   }
 
   if (config.sensors.audioSampleIntervalMs == 0 ||
       config.sensors.thermalSampleIntervalMs == 0) {
     error = "Sampling intervals must be greater than zero";
+    return false;
+  }
+
+  if (config.detection.audioClusterPeaks == 0) {
+    error = "audioClusterPeaks must be greater than zero";
     return false;
   }
 

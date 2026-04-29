@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "config.h"
@@ -20,11 +21,14 @@ class ThermalSensor {
   bool begin(int sdaPin, int sclPin);
   ThermalReading sample();
   void updateConfig(const SensorConfig& config);
+  std::string diagnosticsSummary() const;
+  const std::vector<uint8_t>& scannedAddresses() const;
 
  private:
   SensorConfig config_;
   std::vector<float> ambientSamples_;
   std::vector<float> objectSamples_;
+  std::vector<uint8_t> scannedAddresses_;
   std::size_t nextIndex_ = 0;
   std::size_t sampleCount_ = 0;
   bool bufferFilled_ = false;

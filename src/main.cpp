@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <WiFi.h>
+#include <Wire.h>
 
 #include <algorithm>
 #include <string>
@@ -25,7 +26,8 @@ EventLog g_eventLog;
 DetectionEngine g_detection(g_config.detection);
 ThermalSensor g_thermal(g_config.sensors);
 AudioSensor g_audio(g_config.sensors);
-AlertManager g_alerts(g_config.pins.statusLedPin, g_config.pins.buzzerPin);
+AlertManager g_alerts(g_config.pins.yellowLedPin, g_config.pins.redLedPin,
+                      g_config.pins.buzzerPin, g_config.pins.redLedInstalled);
 AresWebServer g_web;
 SensorSnapshot g_snapshot {};
 DetectionResult g_detectionResult {};
@@ -35,6 +37,10 @@ uint32_t g_lastThermalSampleAtMs = 0;
 uint32_t g_lastAudioSampleAtMs = 0;
 uint32_t g_teamDispatchRequestedAtMs = 0;
 uint32_t g_droneDispatchRequestedAtMs = 0;
+
+void logSerial(const std::string& message) {
+  Serial.println(message.c_str());
+}
 
 void logFaultChange(const FaultCode code, const bool active, const uint32_t nowMs) {
   if (!g_faults.set(code, active)) {
@@ -147,10 +153,21 @@ bool requestDroneDispatch(std::string& error) {
 
 void applyConfig(const RuntimeConfig& updatedConfig) {
   const uint32_t nowMs = millis();
+  const RuntimeConfig previousConfig = g_config;
   g_config = updatedConfig;
   g_detection.updateConfig(g_config.detection);
   g_thermal.updateConfig(g_config.sensors);
   g_audio.updateConfig(g_config.sensors, nowMs);
+
+  if (previousConfig.sensors.useDummyThermalData != g_config.sensors.useDummyThermalData) {
+    const bool thermalReady = g_thermal.begin(g_config.pins.sdaPin, g_config.pins.sclPin);
+    logFaultChange(FaultCode::ThermalSensorMissing, !thermalReady, nowMs);
+  }
+
+  if (previousConfig.sensors.useDummyAudioData != g_config.sensors.useDummyAudioData) {
+    g_audio.begin(g_config.pins.audioDigitalPin, nowMs);
+  }
+
   g_eventLog.append(EventType::ConfigUpdated, g_detection.currentState(),
                     g_detectionResult.confidenceScore, "Runtime detection config updated.",
                     g_alertAcknowledged, nowMs);
@@ -165,6 +182,7 @@ void updateSnapshotFromThermal(const ThermalReading& reading) {
 
 void updateSnapshotFromAudio(const AudioReading& reading, const uint32_t nowMs) {
   g_snapshot.audioCalibrated = reading.calibrated;
+  g_snapshot.audioDetected = reading.detected;
   g_snapshot.audioRaw = reading.raw;
   g_snapshot.audioBaseline = reading.baseline;
   g_snapshot.audioSigma = reading.sigma;
@@ -200,21 +218,89 @@ void setup() {
 
   Serial.begin(115200);
   delay(300);
+  logSerial("ARES-Net node boot sequence started.");
 
   const uint32_t nowMs = millis();
   g_eventLog.append(EventType::Boot, SystemState::Normal, 0,
                     "ARES-Net node boot sequence started.", false, nowMs);
 
   if (!LittleFS.begin(false)) {
+    logSerial("LittleFS mount failed.");
     logFaultChange(FaultCode::FilesystemMountFailed, true, nowMs);
+  } else {
+    logSerial("LittleFS mounted successfully.");
   }
 
-  if (!g_thermal.begin(g_config.pins.sdaPin, g_config.pins.sclPin)) {
+  if (g_config.sensors.useDummyThermalData) {
+    logSerial("Dummy thermal feed enabled. Skipping MLX90614 I2C bus scan.");
+  } else {
+    // ── Verbose I2C Bus Scanner ──────────────────────────────────────
+    logSerial("──────────────────────────────────────────");
+    logSerial("I2C BUS SCANNER — Scanning SDA=" + std::to_string(g_config.pins.sdaPin) +
+              " SCL=" + std::to_string(g_config.pins.sclPin));
+    logSerial("──────────────────────────────────────────");
+
+    Wire.begin(g_config.pins.sdaPin, g_config.pins.sclPin);
+    Wire.setClock(100000);
+    delay(50);
+
+    uint8_t i2cDeviceCount = 0;
+    logSerial("ADDR  STATUS");
+    logSerial("----  ------");
+    for (uint8_t addr = 0x01; addr < 0x7F; ++addr) {
+      Wire.beginTransmission(addr);
+      uint8_t error = Wire.endTransmission();
+
+      if (error == 0) {
+        char buf[48];
+        snprintf(buf, sizeof(buf), "0x%02X  *** FOUND ***%s", addr,
+                 (addr == 0x5A) ? "  <-- MLX90614 expected here" : "");
+        logSerial(buf);
+        i2cDeviceCount++;
+      } else if (error == 4) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "0x%02X  ERROR (unknown)", addr);
+        logSerial(buf);
+      }
+    }
+
+    logSerial("──────────────────────────────────────────");
+    if (i2cDeviceCount == 0) {
+      logSerial("!! NO I2C DEVICES FOUND !!");
+      logSerial("Check wiring: VCC→3.3V, GND→GND, SDA→GPIO" +
+                std::to_string(g_config.pins.sdaPin) +
+                ", SCL→GPIO" + std::to_string(g_config.pins.sclPin));
+      logSerial("Ensure 4.7kΩ pull-ups on SDA & SCL to 3.3V");
+    } else {
+      logSerial("Found " + std::to_string(i2cDeviceCount) + " device(s) on I2C bus.");
+    }
+    logSerial("──────────────────────────────────────────");
+    // ── End I2C Scanner ──────────────────────────────────────────────
+  }
+
+  const bool thermalReady = g_thermal.begin(g_config.pins.sdaPin, g_config.pins.sclPin);
+  const std::string thermalDiagnostics = g_thermal.diagnosticsSummary();
+  logSerial(thermalDiagnostics);
+  g_eventLog.append(EventType::Boot, SystemState::Normal, 0, thermalDiagnostics, false, millis());
+
+  if (!thermalReady) {
     logFaultChange(FaultCode::ThermalSensorMissing, true, nowMs);
   }
 
-  g_audio.begin(g_config.pins.audioAnalogPin, nowMs);
-  logFaultChange(FaultCode::AudioCalibrating, true, nowMs);
+  g_audio.begin(g_config.pins.audioDigitalPin, nowMs);
+
+  if (g_config.sensors.useDummyThermalData || g_config.sensors.useDummyAudioData) {
+    std::string dummySummary = "Dummy sensor feeds enabled:";
+    if (g_config.sensors.useDummyThermalData) {
+      dummySummary += " thermal";
+    }
+    if (g_config.sensors.useDummyAudioData) {
+      dummySummary += g_config.sensors.useDummyThermalData ? " + audio" : " audio";
+    }
+    dummySummary += ".";
+    logSerial(dummySummary);
+    g_eventLog.append(EventType::Boot, SystemState::Normal, 0, dummySummary, false, millis());
+  }
 
   WiFi.mode(WIFI_AP);
   WiFi.softAP(g_config.network.ssid.c_str(), g_config.network.password.c_str(),
@@ -253,6 +339,7 @@ void setup() {
                     std::string("SoftAP online at ") +
                         WiFi.softAPIP().toString().c_str(),
                     false, millis());
+  logSerial(std::string("SoftAP online at ") + WiFi.softAPIP().toString().c_str());
 }
 
 void loop() {

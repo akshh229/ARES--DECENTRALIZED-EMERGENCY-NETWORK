@@ -18,28 +18,28 @@ struct NetworkConfig {
 };
 
 struct SensorConfig {
-  uint32_t thermalSampleIntervalMs = 1000;
-  uint32_t audioSampleIntervalMs = 100;
-  uint32_t audioCalibrationMs = 5000;
+  uint32_t thermalSampleIntervalMs = 200;
+  uint32_t audioSampleIntervalMs = 10;
   uint32_t audioWindowMs = 5000;
-  uint32_t audioPeakDebounceMs = 250;
-  std::size_t thermalSmoothingWindow = 5;
-  int audioMinThreshold = 250;
-  float audioSigmaMultiplier = 3.0F;
+  uint32_t audioPeakDebounceMs = 200;
+  std::size_t thermalSmoothingWindow = 1;
+  bool audioDigitalActiveLow = true;
+  bool useDummyThermalData = true;
+  bool useDummyAudioData = false;
 };
 
 struct DetectionConfig {
-  float tempWatchDeltaC = 3.0F;
-  float tempAlertDeltaC = 5.0F;
-  uint8_t thermalWeakSamples = 2;
-  uint8_t thermalStrongSamples = 3;
+  float tempWatchC = 28.0F;
+  float tempAlertC = 30.0F;
+  uint8_t thermalWeakSamples = 1;
+  uint8_t thermalStrongSamples = 1;
   uint8_t audioClusterPeaks = 3;
   int thermalWeakScore = 30;
-  int thermalStrongScore = 50;
-  int audioClusterScore = 25;
+  int thermalStrongScore = 70;
+  int audioClusterScore = 70;
   int sustainedScore = 15;
   int combinedScore = 15;
-  uint32_t sustainedAnomalyMs = 10000;
+  uint32_t sustainedAnomalyMs = 5000;
   uint8_t stateChangeConfirmCycles = 2;
   uint32_t deEscalationCooldownMs = 10000;
 };
@@ -47,9 +47,11 @@ struct DetectionConfig {
 struct HardwarePins {
   int sdaPin = 21;
   int sclPin = 22;
-  int audioAnalogPin = 34;
-  int statusLedPin = 2;
-  int buzzerPin = 4;
+  int audioDigitalPin = 32;
+  int yellowLedPin = 2;
+  int redLedPin = 25;
+  int buzzerPin = 27;
+  bool redLedInstalled = false;
 };
 
 struct RuntimeConfig {

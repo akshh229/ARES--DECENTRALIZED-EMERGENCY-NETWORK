@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="ARES-Net tactical dashboard for local thermal and acoustic alert review in disconnected field operations."
+      content="ARES-Net tactical dashboard for local thermal and sound-trigger alert review in disconnected field operations."
     />
     <title>ARES-Net Tactical Dashboard</title>
-    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/style.css?v=20260423b" />
   </head>
   <body class="state-normal">
     <a class="skip-link" href="#mainContent">Skip to Dashboard</a>
@@ -119,7 +119,7 @@
         <div class="threat-label" id="threatHeading">Threat Assessment</div>
         <p class="threat-value" id="threatState" aria-live="polite">Normal</p>
         <p class="threat-summary" id="threatSummary">
-          Monitoring local thermal and acoustic evidence from the current field node.
+          Monitoring MLX90614 temperature and LM393 sound-trigger evidence from the current field node.
         </p>
 
         <dl class="threat-context">
@@ -228,11 +228,11 @@
             </section>
 
             <section class="sensor-group" aria-labelledby="audioHeading">
-              <h2 id="audioHeading">Audio</h2>
-              <div class="reading"><span class="reading-label">Raw Level</span><span class="reading-value" id="audioRaw">0</span></div>
-              <div class="reading"><span class="reading-label">Baseline</span><span class="reading-value" id="audioBaseline">0.0</span></div>
-              <div class="reading"><span class="reading-label">Threshold</span><span class="reading-value" id="audioThreshold">0</span></div>
-              <div class="reading"><span class="reading-label">5s Peaks</span><span class="reading-value" id="audioPeaks">0</span></div>
+              <h2 id="audioHeading">Sound Sensor</h2>
+              <div class="reading"><span class="reading-label">Raw Pin</span><span class="reading-value" id="audioRaw">0</span></div>
+              <div class="reading"><span class="reading-label">Trigger State</span><span class="reading-value" id="audioDetected">Quiet</span></div>
+              <div class="reading"><span class="reading-label">Active Level</span><span class="reading-value" id="audioActiveLevel">LOW</span></div>
+              <div class="reading"><span class="reading-label">5s Triggers</span><span class="reading-value" id="audioPeaks">0</span></div>
             </section>
           </div>
         </article>
@@ -306,33 +306,33 @@
         <article class="act-panel">
           <h2>Thresholds</h2>
           <form id="configForm" class="config-grid">
-            <label for="tempWatchDeltaC">
-              Watch Δ °C
+            <label for="tempWatchC">
+              Watch Temp °C
               <input
-                id="tempWatchDeltaC"
-                name="tempWatchDeltaC"
+                id="tempWatchC"
+                name="tempWatchC"
                 type="number"
                 step="0.1"
                 inputmode="decimal"
                 autocomplete="off"
               />
             </label>
-            <label for="tempAlertDeltaC">
-              Alert Δ °C
+            <label for="tempAlertC">
+              Alert Temp °C
               <input
-                id="tempAlertDeltaC"
-                name="tempAlertDeltaC"
+                id="tempAlertC"
+                name="tempAlertC"
                 type="number"
                 step="0.1"
                 inputmode="decimal"
                 autocomplete="off"
               />
             </label>
-            <label for="audioMinThreshold">
-              Audio Minimum
+            <label for="audioClusterPeaks">
+              Sound Trigger Count
               <input
-                id="audioMinThreshold"
-                name="audioMinThreshold"
+                id="audioClusterPeaks"
+                name="audioClusterPeaks"
                 type="number"
                 step="1"
                 inputmode="numeric"
@@ -362,6 +362,6 @@
       </section>
     </main>
 
-    <script src="/app.js"></script>
+    <script src="/app.js?v=20260423b"></script>
   </body>
 </html>

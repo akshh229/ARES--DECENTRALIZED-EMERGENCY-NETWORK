@@ -13,16 +13,17 @@ namespace {
 
 SensorSnapshot makeSnapshot(
     const uint32_t nowMs,
-    const float deltaC,
+    const float objectC,
     const uint8_t audioPeaks,
     const bool thermalValid = true,
     const bool audioCalibrated = true) {
   SensorSnapshot snapshot;
   snapshot.thermalValid = thermalValid;
   snapshot.audioCalibrated = audioCalibrated;
+  snapshot.audioDetected = audioPeaks > 0;
   snapshot.ambientC = 23.0F;
-  snapshot.objectC = 23.0F + deltaC;
-  snapshot.tempDeltaC = deltaC;
+  snapshot.objectC = objectC;
+  snapshot.tempDeltaC = objectC - snapshot.ambientC;
   snapshot.audioPeakCount = audioPeaks;
   snapshot.sampledAtMs = nowMs;
   return snapshot;
@@ -31,52 +32,45 @@ SensorSnapshot makeSnapshot(
 void test_thermal_only_reaches_watch_without_alert() {
   DetectionEngine engine(makeDefaultConfig().detection);
 
-  TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Normal),
-                    static_cast<int>(engine.evaluate(makeSnapshot(1000, 5.4F, 0)).state));
-  TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Normal),
-                    static_cast<int>(engine.evaluate(makeSnapshot(2000, 5.6F, 0)).state));
+  const DetectionResult first = engine.evaluate(makeSnapshot(1000, 29.2F, 0));
+  TEST_ASSERT_TRUE(first.thermalWeakEvidence);
+  TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Normal), static_cast<int>(first.state));
 
-  const DetectionResult third = engine.evaluate(makeSnapshot(3000, 5.8F, 0));
-  TEST_ASSERT_TRUE(third.thermalStrongEvidence);
-  TEST_ASSERT_EQUAL(50, third.confidenceScore);
-  TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Watch), static_cast<int>(third.state));
+  const DetectionResult second = engine.evaluate(makeSnapshot(2000, 29.3F, 0));
+  TEST_ASSERT_TRUE(second.thermalWeakEvidence);
+  TEST_ASSERT_EQUAL(30, second.confidenceScore);
+  TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Watch), static_cast<int>(second.state));
 }
 
-void test_audio_only_needs_sustained_pattern_for_watch() {
+void test_audio_only_reaches_alert_after_confirmation() {
   DetectionEngine engine(makeDefaultConfig().detection);
 
-  for (uint32_t now = 1000; now <= 9000; now += 1000) {
-    const DetectionResult result = engine.evaluate(makeSnapshot(now, 0.5F, 3, false, true));
-    TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Normal), static_cast<int>(result.state));
-  }
+  const DetectionResult first = engine.evaluate(makeSnapshot(1000, 24.0F, 1, false, true));
+  TEST_ASSERT_TRUE(first.audioClusterEvidence);
+  TEST_ASSERT_EQUAL(70, first.confidenceScore);
+  TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Normal), static_cast<int>(first.state));
 
-  const DetectionResult sustained = engine.evaluate(makeSnapshot(11000, 0.5F, 3, false, true));
-  TEST_ASSERT_EQUAL(40, sustained.confidenceScore);
-
-  const DetectionResult confirmed = engine.evaluate(makeSnapshot(12000, 0.5F, 3, false, true));
-  TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Watch),
+  const DetectionResult confirmed = engine.evaluate(makeSnapshot(1100, 24.0F, 1, false, true));
+  TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Alert),
                     static_cast<int>(confirmed.state));
 }
 
 void test_combined_evidence_reaches_alert_after_confirmation() {
   DetectionEngine engine(makeDefaultConfig().detection);
 
-  const DetectionResult first = engine.evaluate(makeSnapshot(1000, 5.3F, 3));
+  const DetectionResult first = engine.evaluate(makeSnapshot(1000, 35.4F, 1));
+  TEST_ASSERT_EQUAL(155, first.confidenceScore);
   TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Normal), static_cast<int>(first.state));
 
-  const DetectionResult second = engine.evaluate(makeSnapshot(2000, 5.4F, 3));
-  TEST_ASSERT_EQUAL(70, second.confidenceScore);
-  TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Normal), static_cast<int>(second.state));
-
-  const DetectionResult pending = engine.evaluate(makeSnapshot(3000, 5.5F, 3));
-  TEST_ASSERT_TRUE(pending.thermalStrongEvidence);
-  TEST_ASSERT_TRUE(pending.audioClusterEvidence);
-  TEST_ASSERT_TRUE(pending.combinedEvidence);
-  TEST_ASSERT_EQUAL(90, pending.confidenceScore);
+  const DetectionResult second = engine.evaluate(makeSnapshot(2000, 35.6F, 1));
+  TEST_ASSERT_TRUE(second.thermalStrongEvidence);
+  TEST_ASSERT_TRUE(second.audioClusterEvidence);
+  TEST_ASSERT_TRUE(second.combinedEvidence);
+  TEST_ASSERT_EQUAL(155, second.confidenceScore);
   TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Alert),
-                    static_cast<int>(pending.state));
+                    static_cast<int>(second.state));
 
-  const DetectionResult confirmed = engine.evaluate(makeSnapshot(4000, 5.5F, 3));
+  const DetectionResult confirmed = engine.evaluate(makeSnapshot(3000, 35.8F, 1));
   TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Alert),
                     static_cast<int>(confirmed.state));
 }
@@ -85,7 +79,7 @@ void test_noise_does_not_trigger_watch() {
   DetectionEngine engine(makeDefaultConfig().detection);
 
   for (uint32_t now = 1000; now <= 6000; now += 1000) {
-    const DetectionResult result = engine.evaluate(makeSnapshot(now, 1.2F, 1));
+    const DetectionResult result = engine.evaluate(makeSnapshot(now, 24.0F, 0));
     TEST_ASSERT_EQUAL(0, result.confidenceScore);
     TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Normal), static_cast<int>(result.state));
   }
@@ -94,20 +88,20 @@ void test_noise_does_not_trigger_watch() {
 void test_alert_cooldown_blocks_immediate_recovery() {
   DetectionEngine engine(makeDefaultConfig().detection);
 
-  engine.evaluate(makeSnapshot(1000, 5.3F, 3));
-  engine.evaluate(makeSnapshot(2000, 5.4F, 3));
-  engine.evaluate(makeSnapshot(3000, 5.5F, 3));
+  engine.evaluate(makeSnapshot(1000, 35.3F, 1));
+  engine.evaluate(makeSnapshot(2000, 35.4F, 1));
+  engine.evaluate(makeSnapshot(3000, 35.5F, 1));
   TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Alert),
-                    static_cast<int>(engine.evaluate(makeSnapshot(4000, 5.6F, 3)).state));
+                    static_cast<int>(engine.evaluate(makeSnapshot(4000, 35.6F, 1)).state));
 
   TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Alert),
-                    static_cast<int>(engine.evaluate(makeSnapshot(9000, 0.0F, 0)).state));
+                    static_cast<int>(engine.evaluate(makeSnapshot(9000, 24.0F, 0)).state));
   TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Alert),
-                    static_cast<int>(engine.evaluate(makeSnapshot(14000, 0.0F, 0)).state));
+                    static_cast<int>(engine.evaluate(makeSnapshot(14000, 24.0F, 0)).state));
   TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Normal),
-                    static_cast<int>(engine.evaluate(makeSnapshot(15000, 0.0F, 0)).state));
+                    static_cast<int>(engine.evaluate(makeSnapshot(15000, 24.0F, 0)).state));
   TEST_ASSERT_EQUAL(static_cast<int>(SystemState::Normal),
-                    static_cast<int>(engine.evaluate(makeSnapshot(16000, 0.0F, 0)).state));
+                    static_cast<int>(engine.evaluate(makeSnapshot(16000, 24.0F, 0)).state));
 }
 
 void test_event_log_keeps_latest_fifty_entries() {
@@ -126,14 +120,16 @@ void test_config_patch_and_status_json() {
   RuntimeConfig config = makeDefaultConfig();
   std::string error;
   const bool merged = mergeConfigPatch(
-      R"({"sensors":{"audioMinThreshold":320},"detection":{"tempWatchDeltaC":4.2,"tempAlertDeltaC":6.1}})",
+      R"({"sensors":{"useDummyThermalData":false,"useDummyAudioData":false},"detection":{"tempWatchC":34.2,"tempAlertC":35.1,"audioClusterPeaks":2}})",
       config,
       error);
 
   TEST_ASSERT_TRUE(merged);
-  TEST_ASSERT_EQUAL_INT(320, config.sensors.audioMinThreshold);
-  TEST_ASSERT_EQUAL_FLOAT(4.2F, config.detection.tempWatchDeltaC);
-  TEST_ASSERT_EQUAL_FLOAT(6.1F, config.detection.tempAlertDeltaC);
+  TEST_ASSERT_FALSE(config.sensors.useDummyThermalData);
+  TEST_ASSERT_FALSE(config.sensors.useDummyAudioData);
+  TEST_ASSERT_EQUAL_UINT8(2, config.detection.audioClusterPeaks);
+  TEST_ASSERT_EQUAL_FLOAT(34.2F, config.detection.tempWatchC);
+  TEST_ASSERT_EQUAL_FLOAT(35.1F, config.detection.tempAlertC);
 
   DeviceStatus status;
   status.nodeId = "ares-node-01";
@@ -167,13 +163,13 @@ void test_config_patch_and_status_json() {
   SensorSnapshot snapshot;
   snapshot.thermalValid = true;
   snapshot.audioCalibrated = true;
+  snapshot.audioDetected = true;
   snapshot.ambientC = 24.0F;
   snapshot.objectC = 29.0F;
   snapshot.tempDeltaC = 5.0F;
-  snapshot.audioRaw = 410;
-  snapshot.audioBaseline = 122.5F;
-  snapshot.audioThreshold = 372;
-  snapshot.audioPeakCount = 3;
+  snapshot.audioRaw = 0;
+  snapshot.audioThreshold = 0;
+  snapshot.audioPeakCount = 1;
   snapshot.sampledAtMs = 1234;
 
   EventLog log;
@@ -185,6 +181,10 @@ void test_config_patch_and_status_json() {
   TEST_ASSERT_NOT_EQUAL(std::string::npos, dashboardJson.find("\"status\""));
   TEST_ASSERT_NOT_EQUAL(std::string::npos, dashboardJson.find("\"sensors\""));
   TEST_ASSERT_NOT_EQUAL(std::string::npos, dashboardJson.find("\"config\""));
+  TEST_ASSERT_NOT_EQUAL(std::string::npos,
+                        dashboardJson.find("\"useDummyThermalData\":false"));
+  TEST_ASSERT_NOT_EQUAL(std::string::npos,
+                        dashboardJson.find("\"useDummyAudioData\":false"));
   TEST_ASSERT_NOT_EQUAL(std::string::npos,
                         dashboardJson.find("\"incidentLabel\":\"Alert-level anomaly requires responder review\""));
   TEST_ASSERT_NOT_EQUAL(std::string::npos,
@@ -200,7 +200,7 @@ void tearDown() {}
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_thermal_only_reaches_watch_without_alert);
-  RUN_TEST(test_audio_only_needs_sustained_pattern_for_watch);
+  RUN_TEST(test_audio_only_reaches_alert_after_confirmation);
   RUN_TEST(test_combined_evidence_reaches_alert_after_confirmation);
   RUN_TEST(test_noise_does_not_trigger_watch);
   RUN_TEST(test_alert_cooldown_blocks_immediate_recovery);

@@ -1,13 +1,13 @@
 (function () {
   "use strict";
 
-  const POLL_INTERVAL_MS = 1000;
-  const HIDDEN_POLL_INTERVAL_MS = 3000;
+  const POLL_INTERVAL_MS = 250;
+  const HIDDEN_POLL_INTERVAL_MS = 1200;
   const TOAST_DURATION_MS = 3200;
   const EVIDENCE_SCORES = {
     thermalWeak: 30,
-    thermalStrong: 50,
-    audioCluster: 25,
+    thermalStrong: 70,
+    audioCluster: 70,
     sustained: 15,
     combined: 15,
   };
@@ -17,9 +17,20 @@
   const faultLabels = {
     thermal_sensor_missing: "Thermal sensor is not detected on the I2C bus.",
     thermal_read_failed: "Thermal sampling failed or returned an invalid value.",
-    audio_calibrating: "Audio sensor is still calibrating its baseline.",
+    audio_calibrating: "Legacy audio calibration flag is active in the current session.",
     filesystem_mount_failed: "LittleFS failed to mount. Dashboard assets may be unavailable.",
   };
+
+  function byId() {
+    for (let index = 0; index < arguments.length; index += 1) {
+      const element = document.getElementById(arguments[index]);
+      if (element) {
+        return element;
+      }
+    }
+
+    return null;
+  }
 
   const eventBadgeMap = {
     boot: { label: "BOOT", className: "badge-info" },
@@ -34,74 +45,76 @@
 
   const ui = {
     body: document.body,
-    main: document.getElementById("mainContent"),
-    statusAnnouncer: document.getElementById("statusAnnouncer"),
-    actionFeedback: document.getElementById("actionFeedback"),
-    connLostOverlay: document.getElementById("connLostOverlay"),
-    connDot: document.getElementById("connDot"),
-    connLabel: document.getElementById("connLabel"),
-    themeToggle: document.getElementById("themeToggle"),
-    themeIconMoon: document.getElementById("themeIconMoon"),
-    themeIconSun: document.getElementById("themeIconSun"),
+    main: byId("mainContent"),
+    statusAnnouncer: byId("statusAnnouncer"),
+    actionFeedback: byId("actionFeedback"),
+    connLostOverlay: byId("connLostOverlay"),
+    connDot: byId("connDot"),
+    connLabel: byId("connLabel"),
+    themeToggle: byId("themeToggle"),
+    themeIconMoon: byId("themeIconMoon"),
+    themeIconSun: byId("themeIconSun"),
 
-    threatState: document.getElementById("threatState"),
-    threatSummary: document.getElementById("threatSummary"),
-    confidence: document.getElementById("confidence"),
-    nodeId: document.getElementById("nodeId"),
-    uptime: document.getElementById("uptime"),
-    clients: document.getElementById("clients"),
+    threatState: byId("threatState"),
+    threatSummary: byId("threatSummary"),
+    confidence: byId("confidence"),
+    nodeId: byId("nodeId"),
+    uptime: byId("uptime"),
+    clients: byId("clients"),
 
-    dispatchPanel: document.getElementById("dispatchPanel"),
-    dispatchMode: document.getElementById("dispatchMode"),
-    dispatchIncident: document.getElementById("dispatchIncident"),
-    dispatchZone: document.getElementById("dispatchZone"),
-    dispatchLastAnomaly: document.getElementById("dispatchLastAnomaly"),
-    teamStatusLabel: document.getElementById("teamStatusLabel"),
-    droneStatusLabel: document.getElementById("droneStatusLabel"),
-    dispatchTeamBtn: document.getElementById("dispatchTeamBtn"),
-    dispatchDroneBtn: document.getElementById("dispatchDroneBtn"),
-    teamPending: document.getElementById("teamPending"),
-    teamRequested: document.getElementById("teamRequested"),
-    teamEnroute: document.getElementById("teamEnroute"),
-    teamOnsite: document.getElementById("teamOnsite"),
-    dronePending: document.getElementById("dronePending"),
-    droneRequested: document.getElementById("droneRequested"),
-    droneAirborne: document.getElementById("droneAirborne"),
-    droneDelivering: document.getElementById("droneDelivering"),
-    droneComplete: document.getElementById("droneComplete"),
+    dispatchPanel: byId("dispatchPanel"),
+    dispatchMode: byId("dispatchMode"),
+    dispatchIncident: byId("dispatchIncident"),
+    dispatchZone: byId("dispatchZone"),
+    dispatchLastAnomaly: byId("dispatchLastAnomaly"),
+    teamStatusLabel: byId("teamStatusLabel"),
+    droneStatusLabel: byId("droneStatusLabel"),
+    dispatchTeamBtn: byId("dispatchTeamBtn"),
+    dispatchDroneBtn: byId("dispatchDroneBtn"),
+    teamPending: byId("teamPending"),
+    teamRequested: byId("teamRequested"),
+    teamEnroute: byId("teamEnroute"),
+    teamOnsite: byId("teamOnsite"),
+    dronePending: byId("dronePending"),
+    droneRequested: byId("droneRequested"),
+    droneAirborne: byId("droneAirborne"),
+    droneDelivering: byId("droneDelivering"),
+    droneComplete: byId("droneComplete"),
 
-    ambient: document.getElementById("ambient"),
-    object: document.getElementById("object"),
-    delta: document.getElementById("delta"),
-    audioRaw: document.getElementById("audioRaw"),
-    audioBaseline: document.getElementById("audioBaseline"),
-    audioThreshold: document.getElementById("audioThreshold"),
-    audioPeaks: document.getElementById("audioPeaks"),
+    ambient: byId("ambient"),
+    object: byId("object"),
+    delta: byId("delta"),
+    audioRaw: byId("audioRaw"),
+    audioDetected: byId("audioDetected"),
+    audioActiveLevel: byId("audioActiveLevel"),
+    audioBaseline: byId("audioBaseline"),
+    audioThreshold: byId("audioThreshold"),
+    audioPeaks: byId("audioPeaks"),
 
-    ssid: document.getElementById("ssid"),
-    ip: document.getElementById("ip"),
-    acked: document.getElementById("acked"),
+    ssid: byId("ssid"),
+    ip: byId("ip"),
+    acked: byId("acked"),
 
-    evThermalWeak: document.getElementById("evThermalWeak"),
-    evThermalWeakScore: document.getElementById("evThermalWeakScore"),
-    evThermalStrong: document.getElementById("evThermalStrong"),
-    evThermalStrongScore: document.getElementById("evThermalStrongScore"),
-    evAudioCluster: document.getElementById("evAudioCluster"),
-    evAudioClusterScore: document.getElementById("evAudioClusterScore"),
-    evSustained: document.getElementById("evSustained"),
-    evSustainedScore: document.getElementById("evSustainedScore"),
-    evCombined: document.getElementById("evCombined"),
-    evCombinedScore: document.getElementById("evCombinedScore"),
+    evThermalWeak: byId("evThermalWeak"),
+    evThermalWeakScore: byId("evThermalWeakScore"),
+    evThermalStrong: byId("evThermalStrong"),
+    evThermalStrongScore: byId("evThermalStrongScore"),
+    evAudioCluster: byId("evAudioCluster"),
+    evAudioClusterScore: byId("evAudioClusterScore"),
+    evSustained: byId("evSustained"),
+    evSustainedScore: byId("evSustainedScore"),
+    evCombined: byId("evCombined"),
+    evCombinedScore: byId("evCombinedScore"),
 
-    faultList: document.getElementById("faultList"),
-    ackButton: document.getElementById("ackButton"),
-    checkForm: document.getElementById("checkForm"),
-    note: document.getElementById("note"),
-    configForm: document.getElementById("configForm"),
-    tempWatchDeltaC: document.getElementById("tempWatchDeltaC"),
-    tempAlertDeltaC: document.getElementById("tempAlertDeltaC"),
-    audioMinThreshold: document.getElementById("audioMinThreshold"),
-    eventLog: document.getElementById("eventLog"),
+    faultList: byId("faultList"),
+    ackButton: byId("ackButton"),
+    checkForm: byId("checkForm"),
+    note: byId("note"),
+    configForm: byId("configForm"),
+    tempWatchC: byId("tempWatchC", "tempWatchDeltaC"),
+    tempAlertC: byId("tempAlertC", "tempAlertDeltaC"),
+    audioClusterPeaks: byId("audioClusterPeaks", "audioMinThreshold"),
+    eventLog: byId("eventLog"),
   };
 
   const state = {
@@ -271,13 +284,13 @@
     const activeSignals = [];
 
     if (evidence.thermalStrong) {
-      activeSignals.push("strong thermal rise");
+      activeSignals.push("object temperature above the alert threshold");
     } else if (evidence.thermalWeak) {
-      activeSignals.push("moderate thermal rise");
+      activeSignals.push("object temperature approaching the alert threshold");
     }
 
     if (evidence.audioCluster) {
-      activeSignals.push("repeated acoustic peaks");
+      activeSignals.push("sound trigger input");
     }
 
     if (evidence.sustained) {
@@ -302,15 +315,11 @@
           : "Watch mode is active while the node validates suspicious readings.";
     }
 
-    if (!sensors.audioCalibrated) {
-      return "Audio baseline is still calibrating. Thermal monitoring remains active.";
-    }
-
     if (!sensors.thermalValid) {
-      return "Thermal data is unavailable. Audio monitoring remains active.";
+      return "Thermal data is unavailable. Sound-trigger monitoring remains active.";
     }
 
-    return "Monitoring local thermal and acoustic evidence from the current field node.";
+    return "Monitoring MLX90614 temperature and LM393 sound-trigger evidence from the current field node.";
   }
 
   function updateThreat(status, sensors) {
@@ -345,6 +354,8 @@
     setText(ui.object, formatTemperature(sensors.objectC, sensors.thermalValid));
     setText(ui.delta, formatTemperature(sensors.tempDeltaC, sensors.thermalValid));
     setText(ui.audioRaw, String(sensors.audioRaw != null ? sensors.audioRaw : 0));
+    setText(ui.audioDetected, sensors.audioDetected ? "Detected" : "Quiet");
+    setText(ui.audioActiveLevel, Number(sensors.audioThreshold) === 0 ? "LOW" : "HIGH");
     setText(ui.audioBaseline, Number(sensors.audioBaseline || 0).toFixed(1));
     setText(ui.audioThreshold, String(sensors.audioThreshold != null ? sensors.audioThreshold : 0));
     setText(ui.audioPeaks, String(sensors.audioPeakCount != null ? sensors.audioPeakCount : 0));
@@ -503,16 +514,25 @@
   }
 
   function fillConfig(config) {
-    if (document.activeElement !== ui.tempWatchDeltaC) {
-      ui.tempWatchDeltaC.value = config.detection.tempWatchDeltaC;
+    const detection = config.detection || {};
+    const sensors = config.sensors || {};
+
+    if (ui.tempWatchC && document.activeElement !== ui.tempWatchC) {
+      ui.tempWatchC.value =
+        detection.tempWatchC != null ? detection.tempWatchC :
+        detection.tempWatchDeltaC != null ? detection.tempWatchDeltaC : "";
     }
 
-    if (document.activeElement !== ui.tempAlertDeltaC) {
-      ui.tempAlertDeltaC.value = config.detection.tempAlertDeltaC;
+    if (ui.tempAlertC && document.activeElement !== ui.tempAlertC) {
+      ui.tempAlertC.value =
+        detection.tempAlertC != null ? detection.tempAlertC :
+        detection.tempAlertDeltaC != null ? detection.tempAlertDeltaC : "";
     }
 
-    if (document.activeElement !== ui.audioMinThreshold) {
-      ui.audioMinThreshold.value = config.sensors.audioMinThreshold;
+    if (ui.audioClusterPeaks && document.activeElement !== ui.audioClusterPeaks) {
+      ui.audioClusterPeaks.value =
+        detection.audioClusterPeaks != null ? detection.audioClusterPeaks :
+        sensors.audioMinThreshold != null ? sensors.audioMinThreshold : "";
     }
   }
 
@@ -639,26 +659,36 @@
   async function handleConfigUpdate(event) {
     event.preventDefault();
 
-    const watchDelta = Number(ui.tempWatchDeltaC.value);
-    const alertDelta = Number(ui.tempAlertDeltaC.value);
-    const audioThreshold = Number(ui.audioMinThreshold.value);
+    if (!ui.tempWatchC || !ui.tempAlertC || !ui.audioClusterPeaks) {
+      showToast("Refresh the dashboard to load the latest control fields.", "error");
+      return;
+    }
 
-    if (!Number.isFinite(watchDelta) || !Number.isFinite(alertDelta) || !Number.isFinite(audioThreshold)) {
+    const watchTemp = Number(ui.tempWatchC.value);
+    const alertTemp = Number(ui.tempAlertC.value);
+    const audioClusterPeaks = Number(ui.audioClusterPeaks.value);
+
+    if (!Number.isFinite(watchTemp) || !Number.isFinite(alertTemp) || !Number.isFinite(audioClusterPeaks)) {
       showToast("Enter valid numeric threshold values.", "error");
       return;
     }
 
-    if (alertDelta < watchDelta) {
-      showToast("Alert delta must be greater than or equal to watch delta.", "error");
+    if (alertTemp < watchTemp) {
+      showToast("Alert temperature must be greater than or equal to watch temperature.", "error");
+      return;
+    }
+
+    if (audioClusterPeaks < 1) {
+      showToast("Sound trigger count must be at least 1.", "error");
       return;
     }
 
     try {
       await sendJson("/api/config", {
-        sensors: { audioMinThreshold: audioThreshold },
         detection: {
-          tempWatchDeltaC: watchDelta,
-          tempAlertDeltaC: alertDelta,
+          tempWatchC: watchTemp,
+          tempAlertC: alertTemp,
+          audioClusterPeaks: audioClusterPeaks,
         },
       });
       showToast("Runtime thresholds updated.", "success");
@@ -695,24 +725,42 @@
   }
 
   function bindEvents() {
-    ui.themeToggle.addEventListener("click", function () {
-      setTheme(ui.body.classList.contains("light-mode") ? "dark" : "light");
-    });
-    ui.ackButton.addEventListener("click", function () {
-      void handleAcknowledge();
-    });
-    ui.checkForm.addEventListener("submit", function (event) {
-      void handleManualCheck(event);
-    });
-    ui.configForm.addEventListener("submit", function (event) {
-      void handleConfigUpdate(event);
-    });
-    ui.dispatchTeamBtn.addEventListener("click", function () {
-      void handleDispatch("/api/dispatch/team", ui.dispatchTeamBtn, "Rescue team request sent.");
-    });
-    ui.dispatchDroneBtn.addEventListener("click", function () {
-      void handleDispatch("/api/dispatch/drone", ui.dispatchDroneBtn, "Relief drone request sent.");
-    });
+    if (ui.themeToggle) {
+      ui.themeToggle.addEventListener("click", function () {
+        setTheme(ui.body.classList.contains("light-mode") ? "dark" : "light");
+      });
+    }
+
+    if (ui.ackButton) {
+      ui.ackButton.addEventListener("click", function () {
+        void handleAcknowledge();
+      });
+    }
+
+    if (ui.checkForm) {
+      ui.checkForm.addEventListener("submit", function (event) {
+        void handleManualCheck(event);
+      });
+    }
+
+    if (ui.configForm) {
+      ui.configForm.addEventListener("submit", function (event) {
+        void handleConfigUpdate(event);
+      });
+    }
+
+    if (ui.dispatchTeamBtn) {
+      ui.dispatchTeamBtn.addEventListener("click", function () {
+        void handleDispatch("/api/dispatch/team", ui.dispatchTeamBtn, "Rescue team request sent.");
+      });
+    }
+
+    if (ui.dispatchDroneBtn) {
+      ui.dispatchDroneBtn.addEventListener("click", function () {
+        void handleDispatch("/api/dispatch/drone", ui.dispatchDroneBtn, "Relief drone request sent.");
+      });
+    }
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
   }
 

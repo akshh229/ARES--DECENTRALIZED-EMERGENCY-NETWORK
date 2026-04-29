@@ -35,6 +35,7 @@ constexpr std::size_t kFaultCodeCount = 4;
 struct SensorSnapshot {
   bool thermalValid = false;
   bool audioCalibrated = false;
+  bool audioDetected = false;
   float ambientC = 0.0F;
   float objectC = 0.0F;
   float tempDeltaC = 0.0F;

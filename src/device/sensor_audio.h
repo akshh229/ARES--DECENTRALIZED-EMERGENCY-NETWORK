@@ -9,11 +9,12 @@
 namespace ares {
 
 struct AudioReading {
-  bool calibrated = false;
+  bool calibrated = true;
+  bool detected = false;
   int raw = 0;
   float baseline = 0.0F;
   float sigma = 0.0F;
-  int threshold = 0;
+  int threshold = 1;
   bool peakDetected = false;
   uint8_t peakCountWindow = 0;
 };
@@ -22,23 +23,26 @@ class AudioSensor {
  public:
   explicit AudioSensor(const SensorConfig& config);
 
-  bool begin(int analogPin, uint32_t nowMs);
+  bool begin(int digitalPin, uint32_t nowMs);
   AudioReading sample(uint32_t nowMs);
   void updateConfig(const SensorConfig& config, uint32_t nowMs);
 
  private:
-  void resetCalibration(uint32_t nowMs);
+  static void handleInterrupt();
+
+  void resetDetectionWindow(uint32_t nowMs);
   void appendPeak(uint32_t nowMs);
   uint8_t countPeaksInWindow(uint32_t nowMs) const;
 
+  static AudioSensor* activeInstance_;
+
   SensorConfig config_;
-  int analogPin_ = -1;
-  uint32_t calibrationStartedAtMs_ = 0;
+  int digitalPin_ = -1;
   uint32_t lastPeakAtMs_ = 0;
-  bool calibrated_ = false;
-  std::size_t calibrationSamples_ = 0;
-  float mean_ = 0.0F;
-  float m2_ = 0.0F;
+  bool lastDetected_ = false;
+  volatile uint32_t pendingInterruptPeaks_ = 0;
+  volatile uint32_t lastInterruptAtUs_ = 0;
+  bool interruptAttached_ = false;
   std::array<uint32_t, 16> recentPeaks_ {};
   std::size_t nextPeakIndex_ = 0;
 };
